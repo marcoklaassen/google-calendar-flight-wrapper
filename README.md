@@ -68,6 +68,7 @@ All-day events are ignored. Each flight is only processed once; processed event 
 | `processNewFlights()` | Scans the calendar and creates wrapper events for any new flight not yet processed. Run this manually or via trigger. With `DRY_RUN: true`, only logs what would be created (View → Logs). |
 | `installTrigger()` | Adds a time-based trigger so `processNewFlights` runs every 15 minutes. |
 | `uninstallTrigger()` | Removes the time-based trigger. |
+| `clearProcessedFlights()` | Clears the stored list of “already processed” flight IDs. Use if you see “no events created” (flights are being skipped) or after deleting wrapper events and wanting to re-create them. |
 
 ---
 

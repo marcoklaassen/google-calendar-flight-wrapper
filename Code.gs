@@ -37,6 +37,15 @@ var AIRLINE_NAMES = [
   'germanwings', 'lufthansa cityline', 'air berlin', 'thomas cook'
 ];
 
+// Titles of events we create – never treat these as flights (they contain ✈️ etc.)
+var WRAPPER_EVENT_TITLES = [
+  '🚗 from 🏡 to ✈️',
+  '🛃 security',
+  '✈️ Boarding',
+  '🚶 from gate to ground transportation',
+  '🚗 / 🚂 to 🏨'
+];
+
 // Keywords that indicate flight confirmation / booking text (description). Need several signals to avoid false positives.
 var FLIGHT_DESC_KEYWORDS = [
   'abflug', 'ankunft', 'departure', 'arrival', 'planmäßig', 'planned', 'terminal', 'gate',
@@ -93,6 +102,11 @@ function titleHasAirlineName(title) {
 function isFlightEvent(event) {
   var title = (event.getTitle() || '').trim();
   var desc = (event.getDescription() || '').trim();
+
+  // 0) Never treat our own wrapper events as flights (they contain ✈️ / "boarding" etc.)
+  for (var w = 0; w < WRAPPER_EVENT_TITLES.length; w++) {
+    if (title === WRAPPER_EVENT_TITLES[w]) return false;
+  }
 
   // 1) Flight number: known IATA code + space + 1–4 digits
   for (var i = 0; i < IATA_AIRLINE_CODES.length; i++) {
@@ -243,11 +257,16 @@ function processNewFlights() {
   var events = cal.getEvents(start, end);
 
   var processed = 0;
+  var skipped = 0;
   for (var i = 0; i < events.length; i++) {
     var event = events[i];
     if (event.isAllDayEvent()) continue;
     if (!isFlightEvent(event)) continue;
-    if (!CONFIG.DRY_RUN && isAlreadyProcessed(event.getId())) continue;
+    if (!CONFIG.DRY_RUN && isAlreadyProcessed(event.getId())) {
+      skipped++;
+      Logger.log('Skipping (already processed): ' + event.getTitle());
+      continue;
+    }
     try {
       createWrapperEventsForFlight(event);
       processed++;
@@ -260,6 +279,9 @@ function processNewFlights() {
   }
   if (processed > 0) {
     Logger.log(CONFIG.DRY_RUN ? 'DRY RUN: would process ' + processed + ' flight(s).' : 'Processed ' + processed + ' new flight(s).');
+  }
+  if (!CONFIG.DRY_RUN && skipped > 0) {
+    Logger.log('Skipped ' + skipped + ' flight(s) that already have wrapper events. Run clearProcessedFlights() to allow re-creation.');
   }
 }
 
@@ -292,5 +314,21 @@ function uninstallTrigger() {
       ScriptApp.deleteTrigger(triggers[i]);
       Logger.log('Trigger removed.');
     }
+  }
+}
+
+/**
+ * Clears the list of flight event IDs that were already processed.
+ * Run this if you want the script to create wrapper events again for flights that
+ * were previously processed (e.g. after you deleted wrapper events, or to fix
+ * "no events created" because everything was already marked processed).
+ */
+function clearProcessedFlights() {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty(CONFIG.STORAGE_KEY)) {
+    props.deleteProperty(CONFIG.STORAGE_KEY);
+    Logger.log('Cleared processed flight list. Next run of processNewFlights() will create wrappers for all detected flights.');
+  } else {
+    Logger.log('No processed flight list stored.');
   }
 }
